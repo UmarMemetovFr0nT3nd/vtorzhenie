@@ -1,7 +1,7 @@
-// Общая таблица рекордов в бесплатной базе Firebase. Пока адрес пустой, рекорды хранятся только в этом браузере.
+// Общая таблица рекордов в бесплатной базе Firebase. Если адрес стереть, рекорды останутся только в браузере игрока.
 // Что можно записывать в базу, проверяют правила из файла firebase-rules.json
 
-const DATABASE = ''; // адрес базы, например 'https://название-default-rtdb.europe-west1.firebasedatabase.app'
+const DATABASE = 'https://vtorzhenie-default-rtdb.europe-west1.firebasedatabase.app';
 
 const TIMEOUT = 8000;
 const LIMIT = 100;   // столько лучших игр показываем
