@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вторжение</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <main id="menu" class="menu">
+    <div class="menu__content">
+      <h1>Вторжение</h1>
+      <p id="lead" class="menu__lead"></p>
+
+      <dl class="controls">
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Движение</dd></div>
+        <div><dt><kbd>Мышь</kbd></dt><dd>Обзор</dd></div>
+        <div><dt><kbd>Левая кнопка</kbd></dt><dd>Стрельба</dd></div>
+        <div><dt><kbd>Правая кнопка</kbd></dt><dd>Прицел, щит</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Перезарядка</dd></div>
+        <div><dt><kbd>1–6</kbd><kbd>Колесо</kbd></dt><dd>Смена оружия</dd></div>
+        <div><dt><kbd>Shift</kbd></dt><dd>Бег</dd></div>
+        <div><dt><kbd>Ctrl</kbd></dt><dd>Присесть (удерживать)</dd></div>
+        <div><dt><kbd>Пробел</kbd></dt><dd>Прыжок</dd></div>
+        <div><dt><kbd>F</kbd></dt><dd>Джетпак, если найден</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Пауза</dd></div>
+      </dl>
+
+      <fieldset class="levels">
+        <legend>Уровень</legend>
+        <label><input type="radio" name="level" value="1" checked><span>1. База</span></label>
+        <label><input type="radio" name="level" value="2" disabled aria-describedby="level-hint"><span>2. Город</span></label>
+        <label><input type="radio" name="level" value="3" disabled aria-describedby="level-hint"><span>3. Корабль</span></label>
+        <p id="level-hint" class="levels__hint"></p>
+      </fieldset>
+
+      <fieldset class="levels">
+        <legend>Сложность</legend>
+        <label><input type="radio" name="difficulty" value="easy"><span>Лёгкая</span></label>
+        <label><input type="radio" name="difficulty" value="normal" checked><span>Обычная</span></label>
+        <label><input type="radio" name="difficulty" value="hard"><span>Сложная</span></label>
+      </fieldset>
+
+      <p id="score-hint" class="levels__hint score-hint"></p>
+
+      <div class="menu__pair">
+        <label class="player-name">Ваше имя <input id="player-name" type="text" maxlength="16" placeholder="Игрок" autocomplete="off" spellcheck="false"></label>
+        <fieldset class="levels">
+          <legend>Графика</legend>
+          <label><input type="radio" name="graphics" value="speed"><span>Производительность</span></label>
+          <label><input type="radio" name="graphics" value="quality"><span>Качество</span></label>
+        </fieldset>
+      </div>
+
+      <div class="menu__buttons">
+        <button id="play" type="button" disabled>Загрузка…</button>
+        <button id="open-book" class="secondary" type="button">Книжка</button>
+        <button id="open-records" class="secondary" type="button">Рекорды</button>
+      </div>
+      <p id="message" class="menu__message" role="status"></p>
+    </div>
+  </main>
+
+  <section id="book" class="book" aria-labelledby="book-title" hidden>
+    <div class="book__content">
+      <header class="book__header">
+        <h2 id="book-title">Книжка</h2>
+        <button id="close-book" class="secondary" type="button">Назад в меню</button>
+      </header>
+      <h3>Враги <span id="enemies-count" class="book__count"></span></h3>
+      <ul id="enemies-list" class="cards"></ul>
+      <h3>Снаряжение <span id="gear-count" class="book__count"></span></h3>
+      <ul id="gear-list" class="cards"></ul>
+    </div>
+  </section>
+
+  <section id="records" class="book" aria-labelledby="records-title" hidden>
+    <div class="book__content">
+      <header class="book__header">
+        <h2 id="records-title">Рекорды</h2>
+        <button id="close-records" class="secondary" type="button">Назад в меню</button>
+      </header>
+      <p id="records-note" class="records__note" role="status"></p>
+      <p id="records-empty">Пока никто не играл. Введите имя в меню и начните игру.</p>
+      <table id="records-table" class="records">
+        <thead><tr><th>Место</th><th>Имя</th><th>Очки</th><th>Докуда дошёл</th><th>Сложность</th><th>Когда</th></tr></thead>
+        <tbody id="records-list"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="pause" class="pause" aria-labelledby="pause-title" hidden>
+    <h2 id="pause-title">Пауза</h2>
+    <button id="resume" type="button">Продолжить</button>
+    <button class="secondary to-menu" type="button">Выйти в меню</button>
+    <p id="pause-message" class="menu__message" role="status"></p>
+  </section>
+
+  <section id="over" class="pause" aria-labelledby="over-title" hidden>
+    <h2 id="over-title">Роботы победили</h2>
+    <dl class="controls result">
+      <div><dt>За этот уровень</dt><dd id="result-gained"></dd></div>
+      <div><dt>Всего очков</dt><dd id="result-score"></dd></div>
+      <div><dt>Место в таблице</dt><dd id="result-place"></dd></div>
+      <div><dt>Лучший счёт</dt><dd id="result-record"></dd></div>
+      <div><dt>Волна</dt><dd id="result-wave"></dd></div>
+      <div><dt>Роботов сломано</dt><dd id="result-robots"></dd></div>
+      <div><dt>Точность</dt><dd id="result-accuracy"></dd></div>
+      <div><dt>Время</dt><dd id="result-time"></dd></div>
+    </dl>
+    <button id="next" type="button" hidden>Второй уровень</button>
+    <button id="restart" type="button">Начать заново</button>
+    <button class="secondary to-menu" type="button">Выйти в меню</button>
+    <p id="over-message" class="menu__message" role="status"></p>
+  </section>
+
+  <div id="hud" hidden>
+    <div id="hurt" class="hurt"></div>
+    <div id="crosshair" class="crosshair"></div>
+    <div class="status">
+      <p>Волна <span id="wave" class="number"></span></p>
+      <p>Роботов <span id="robots-left" class="number"></span></p>
+    </div>
+    <p class="score">Счёт <span id="score" class="number"></span></p>
+    <div id="boss" class="boss" hidden>
+      <p>Босс <span id="boss-hint" class="boss__hint"></span></p>
+      <div class="bar"><div id="boss-bar"></div></div>
+    </div>
+    <p id="banner" class="banner"></p>
+    <p id="notice" class="notice"></p>
+    <div class="health">
+      <p>Здоровье</p>
+      <p id="health" class="health__count"></p>
+      <div class="bar"><div id="health-bar"></div></div>
+      <div id="armor-block" class="armor" hidden>
+        <p>Броня <span id="armor" class="armor__count"></span></p>
+        <div class="bar"><div id="armor-bar"></div></div>
+      </div>
+      <div id="jetpack-block" class="armor jetpack" hidden>
+        <p>Джетпак <kbd id="jetpack"></kbd></p>
+        <div class="bar"><div id="jetpack-bar"></div></div>
+      </div>
+    </div>
+    <div class="loadout">
+      <ul class="gear">
+        <li id="gear-rifle"><kbd>1</kbd>Автомат</li>
+        <li id="gear-laser" hidden><kbd>2</kbd>Лазер</li>
+        <li id="gear-machineGun" hidden><kbd>3</kbd>Пулемёт</li>
+        <li id="gear-launcher" hidden><kbd>4</kbd>Гранатомёт</li>
+        <li id="gear-gravity" hidden><kbd>5</kbd>Гравипушка</li>
+        <li id="gear-sword" hidden><kbd>6</kbd>Меч</li>
+        <li id="gear-jetpack" hidden><kbd>F</kbd>Джетпак</li>
+        <li id="gear-boots" hidden><kbd>»</kbd>Сапоги-скороходы</li>
+      </ul>
+      <div class="ammo">
+        <p id="ammo-state" class="ammo__state"></p>
+        <p id="weapon-name"></p>
+        <p class="ammo__count"><span id="ammo-now"></span><span id="ammo-full" class="ammo__full"></span></p>
+        <div class="bar"><div id="ammo-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Сработает, если не загрузился Three.js или сам код игры
+    function showLoadError() {
+      document.getElementById('play').textContent = 'Не загрузилось';
+      document.getElementById('message').textContent =
+        'Проверьте интернет и обновите страницу. Двойным щелчком по файлу игра не откроется: запустите «Запустить игру.bat».';
+    }
+  </script>
+  <script type="module" src="js/main.js" onerror="showLoadError()"></script>
+</body>
+</html>
