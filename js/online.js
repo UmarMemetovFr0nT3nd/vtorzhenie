@@ -10,22 +10,22 @@ const url = (path) => `${DATABASE}/${path}.json`;
 
 export const isOnline = Boolean(DATABASE);
 
-// Все игры, начиная с лучшей
-export async function fetchRecords() {
+// Все игры таблицы table, начиная с лучшей: 'records' — уровни, 'survival' — выживание
+export async function fetchRecords(table) {
   const query = new URLSearchParams({ orderBy: '"score"', limitToLast: LIMIT });
-  const response = await fetch(`${url('records')}?${query}`, { signal: AbortSignal.timeout(TIMEOUT) });
+  const response = await fetch(`${url(table)}?${query}`, { signal: AbortSignal.timeout(TIMEOUT) });
   if (!response.ok) throw new Error(`База ответила ${response.status}`);
   const rows = Object.entries(await response.json() ?? {}).map(([id, record]) => ({ id, ...record }));
   return rows.sort((a, b) => b.score - a.score);
 }
 
-// Возвращает true, если повторять отправку не нужно: запись принята или отклонена правилами
-export async function sendRecord({ id, name, score, level, wave, difficulty, isWon }) {
-  const response = await fetch(url(`records/${id}`), {
+// Возвращает false, если база запись не приняла. У выживания нет полей level и isWon
+export async function sendRecord(table, { id, name, score, level, wave, difficulty, isWon }) {
+  const response = await fetch(url(`${table}/${id}`), {
     method: 'PUT',
     body: JSON.stringify({ name, score, level, wave, difficulty, isWon, date: { '.sv': 'timestamp' } }),
     signal: AbortSignal.timeout(TIMEOUT),
     keepalive: true, // дойдёт, даже если вкладку сразу закрыли
   });
-  return response.ok || (response.status >= 400 && response.status < 500);
+  return response.ok;
 }

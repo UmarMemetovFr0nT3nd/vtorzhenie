@@ -1,4 +1,5 @@
 // Правила игры: сложность, волны роботов, счёт, победа.
+import * as survival from './survival.js';
 
 // damage — урон от одного заряда, reaction — секунды до первого выстрела,
 // aimError — разброс в радианах, pause — секунды между очередями, bite — урон от укуса,
@@ -120,6 +121,12 @@ const BEAM_CHANCES = { shooter: 0.5, hound: 0.35, spider: 0.15 };
 
 const FIRST_DELAY = 3;      // секунды до первой волны
 const WAVE_DELAY = 5;       // передышка между волнами
+const TRAVEL_DELAY = 10;    // в выживании после босса: время собрать предметы перед новой ареной
+const TRAVEL_HEAL = 50;     // здоровье за победу над боссом в выживании
+const VEIL_TIME = 0.4;      // за столько до новой арены экран темнеет
+const ALIVE_LIMIT = 12;     // больше роботов сразу в выживании не выходит, остальные ждут
+const RESERVE_PAUSE = 1;    // секунды между попытками выпустить подкрепление
+const RESERVE_TRIES = 10;   // если на пустой арене им так и не нашлось места, волна кончается
 const WIN_DELAY = 1.5;      // чтобы увидеть, как разлетается последний робот
 const WAVE_HEAL = 30;       // здоровье за пройденную волну
 // Что выпадает из сломанного робота, шансы от 0 до 1. Сначала один особый предмет, а патроны и аптечка — отдельно от него
@@ -185,16 +192,23 @@ const BOSS_HINTS = {
   rage: 'Червь в ярости! Добейте ядро',
 };
 
+const ARENA_NAMES = { 1: 'База', 2: 'Город', 3: 'Корабль' };
+
 function getWaves(difficulty, level) {
   return { 1: DIFFICULTIES[difficulty].waves, 2: CITY_WAVES[difficulty], 3: SHIP_WAVES[difficulty] }[level];
 }
 
-export function createRules({ robots, player, weapon, pickups, ui, sound }) {
+// onTravel(level) — в выживании пора перенести игрока на другую арену
+export function createRules({ robots, player, weapon, pickups, ui, sound, onTravel }) {
   let difficulty = 'normal';
   let settings = DIFFICULTIES.normal;
   let level = 1;
+  let isSurvival = false;
+  let queue = [];           // кто в выживании ещё не вышел на арену
+  let reserveTimer = 0;
+  let reserveTries = 0;
   let bossStage;            // по ней видно, что пора сменить подсказку
-  let phase = 'break';      // 'break' — передышка, 'fight' — бой, 'won' — победа
+  let phase = 'break';      // 'break' — передышка, 'fight' — бой, 'travel' — сборы на новую арену, 'won' — победа
   let timer = 0;
   let wave = 0;
   let score = 0;            // очки за всю игру: они переходят с уровня на уровень
@@ -216,8 +230,11 @@ export function createRules({ robots, player, weapon, pickups, ui, sound }) {
     ui.setBanner(text);
   }
 
+  // Бой с боссом: все остальные роботы в нём — его помощники
+  const isBossWave = (number) => (isSurvival ? survival.isBossWave(number) : number === settings.waves.length);
+
   function report() {
-    ui.setStatus({ wave: Math.max(wave, 1), waves: settings.waves.length, robots: robots.count(), score });
+    ui.setStatus({ wave: Math.max(wave, 1), waves: isSurvival ? null : settings.waves.length, robots: robots.count() + queue.length, score });
     reportBoss();
   }
 
@@ -231,18 +248,71 @@ export function createRules({ robots, player, weapon, pickups, ui, sound }) {
     wave++;
     phase = 'fight';
     timer = HUNT_INTERVAL;
-    const met = new Set(settings.waves.slice(0, wave).flatMap(Object.keys));
-    robots.setBeamChances(Object.fromEntries(Object.entries(BEAM_CHANCES).filter(([type]) => met.has(type))));
-    robots.spawn(settings.waves[wave - 1]);
+    const met = new Set(isSurvival ? [] : settings.waves.slice(0, wave).flatMap(Object.keys));
+    const hasMet = (type) => (isSurvival ? survival.hasMet(type, wave) : met.has(type));
+    robots.setBeamChances(Object.fromEntries(Object.entries(BEAM_CHANCES).filter(([type]) => hasMet(type))));
+    if (isSurvival) startSurvivalWave();
+    else robots.spawn(settings.waves[wave - 1]);
     sound.waveStart();
     showBanner('');
+    report();
+  }
+
+  function startSurvivalWave() {
+    settings = survival.getSettings(DIFFICULTIES[difficulty], wave);
+    robots.setDifficulty(settings);
+    reserveTimer = reserveTries = 0;
+    if (isBossWave(wave)) {
+      robots.spawn({ [survival.getBossType(wave)]: 1 });
+      robots.spawn({ shooter: survival.getEscort(wave) });
+    } else {
+      queue = survival.getQueue(wave, difficulty);
+      callReserve();
+    }
+  }
+
+  // Выпускает из очереди столько роботов, сколько помещается на арене
+  function callReserve() {
+    const counts = {};
+    let room = ALIVE_LIMIT - robots.count();
+    for (const type of queue) {
+      if (room <= 0) break;
+      if (robots.count(type) + (counts[type] ?? 0) >= survival.getLimit(type)) continue;
+      counts[type] = (counts[type] ?? 0) + 1;
+      room--;
+    }
+    const added = robots.spawn(counts);
+    for (const { type } of added) queue.splice(queue.indexOf(type), 1);
+    reserveTries = added.length ? 0 : reserveTries + 1;
+    if (reserveTries >= RESERVE_TRIES && robots.count() === 0) queue = [];
+    report();
+  }
+
+  // Подкрепление выходит, когда на арене осталась половина роботов
+  function updateReserve(dt) {
+    reserveTimer -= dt;
+    if (queue.length === 0 || reserveTimer > 0 || robots.count() > ALIVE_LIMIT / 2) return;
+    reserveTimer = RESERVE_PAUSE;
+    callReserve();
+  }
+
+  function travel() {
+    level = survival.getArena(wave + 1);
+    onTravel(level);
+    player.heal(TRAVEL_HEAL);
+    ui.setVeil(false);
+    phase = 'break';
+    timer = WAVE_DELAY;
     report();
   }
 
   function finishWave() {
     addScore(WAVE_SCORE * wave);
     robots.clearBolts(); // заряд, пущенный уже сломанным роботом, не должен испортить победу
-    if (wave === settings.waves.length) {
+    if (isSurvival && isBossWave(wave)) {
+      phase = 'travel';
+      timer = TRAVEL_DELAY;
+    } else if (isBossWave(wave)) {
       phase = 'won';
       timer = WIN_DELAY;
     } else {
@@ -268,9 +338,8 @@ export function createRules({ robots, player, weapon, pickups, ui, sound }) {
     const jetpackAllowed = type === 'saucer' && !player.hasJetpack() && !pickups.has('jetpack');
     const bootsAllowed = type === 'mimic' && !player.hasBoots() && !pickups.has('boots');
     const launcherAllowed = type === 'worm' && !weapon.has('launcher') && !pickups.has('launcher');
-    // Последняя волна — бой с боссом: все остальные роботы в ней вызваны им
     const swordAllowed = type === 'knight' && !weapon.has('sword') && !pickups.has('sword');
-    const isHelper = !isBoss && wave === settings.waves.length;
+    const isHelper = !isBoss && isBossWave(wave);
     const helperWeapon = isHelper && Math.random() < HELPER_WEAPON_CHANCE ? pickMissingWeapon() : undefined;
     if (swordAllowed) pickups.drop('sword', position); // пока меча нет, он выпадает из каждого командира
     else if (laserAllowed && Math.random() < LASER_CHANCE) pickups.drop('laser', position);
@@ -280,7 +349,7 @@ export function createRules({ robots, player, weapon, pickups, ui, sound }) {
     else if (jetpackAllowed && Math.random() < JETPACK_CHANCE) pickups.drop('jetpack', position);
     else if (helperWeapon) pickups.drop(helperWeapon, position);
     else if (isBoss) pickups.drop(Math.random() < BOSS_HEALTH_CHANCE ? 'health' : 'ammo', position);
-    else if (type === 'knight' || (level >= ARMOR_LEVEL && Math.random() < ARMOR_CHANCE)) pickups.drop('armor', position);
+    else if (type === 'knight' || ((isSurvival || level >= ARMOR_LEVEL) && Math.random() < ARMOR_CHANCE)) pickups.drop('armor', position);
     if (!isBoss) dropSupplies(position, isHelper);
   }
 
@@ -339,8 +408,11 @@ export function createRules({ robots, player, weapon, pickups, ui, sound }) {
       return true;
     },
 
-    // carried — очки, с которыми игрок пришёл с прошлого уровня
-    reset(name, newLevel = 1, carried = 0) {
+    // carried — очки, с которыми игрок пришёл с прошлого уровня. survives — режим выживания, он начинается с базы
+    reset(name, newLevel = 1, carried = 0, survives = false) {
+      isSurvival = survives;
+      queue = [];
+      ui.setVeil(false);
       difficulty = name;
       level = newLevel;
       settings = { ...DIFFICULTIES[name], waves: getWaves(name, newLevel) };
@@ -388,17 +460,22 @@ export function createRules({ robots, player, weapon, pickups, ui, sound }) {
       }
       timer -= dt;
       if (phase === 'break') {
-        const name = wave + 1 === settings.waves.length ? 'Босс' : `Волна ${wave + 1}`;
+        const name = isBossWave(wave + 1) ? 'Босс' : `Волна ${wave + 1}`;
         showBanner(`${name} через ${Math.max(1, Math.ceil(timer))}`);
         if (timer <= 0) startWave();
+      } else if (phase === 'travel') {
+        showBanner(`${ARENA_NAMES[survival.getArena(wave + 1)]} через ${Math.max(1, Math.ceil(timer))}`);
+        if (timer <= VEIL_TIME) ui.setVeil(true);
+        if (timer <= 0) travel();
       } else if (phase === 'fight') {
+        updateReserve(dt);
         if (robots.getBoss()?.stage !== bossStage) reportBoss();
-        if (robots.count() === 0) {
+        if (robots.count() + queue.length === 0) {
           finishWave();
         } else if (timer <= 0) {
           // Последних роботов не нужно искать по всей арене: они придут сами
           timer = HUNT_INTERVAL;
-          if (robots.count() <= 2) robots.hear(player.position, Infinity);
+          if (robots.count() + queue.length <= 2) robots.hear(player.position, Infinity);
         }
       }
       return phase === 'won' && timer <= 0;
@@ -406,7 +483,7 @@ export function createRules({ robots, player, weapon, pickups, ui, sound }) {
 
     getResult() {
       return {
-        difficulty, level, score, gained: score - startScore, isWon: phase === 'won', wave: Math.max(wave, 1), waves: settings.waves.length, destroyed, time,
+        isSurvival, difficulty, level, score, gained: score - startScore, isWon: phase === 'won', wave: Math.max(wave, 1), waves: settings.waves.length, destroyed, time,
         accuracy: shots ? Math.min(100, Math.round(hits / shots * 100)) : 0 /* граната может задеть сразу нескольких */,
       };
     },

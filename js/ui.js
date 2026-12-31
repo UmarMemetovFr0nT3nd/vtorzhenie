@@ -26,7 +26,9 @@ const LEVELS = {
   },
 };
 
-// onLevel — в меню выбрали другой уровень
+const SURVIVAL_LEAD = 'Волны без конца, и каждая тяжелее прошлой. Каждая пятая — босс, а после него вы попадёте на новую арену: база, город, корабль и снова база. Продержитесь как можно дольше.';
+
+// onLevel — в меню выбрали другой уровень или режим
 export function createUI({ onPlay, onMenu, onLevel }) {
   const byId = (id) => document.getElementById(id);
   const screens = { menu: byId('menu'), pause: byId('pause'), over: byId('over'), game: byId('hud') };
@@ -56,7 +58,17 @@ export function createUI({ onPlay, onMenu, onLevel }) {
   function selectLevel(level) {
     levels[level - 1].checked = true;
     save('object7.level', level);
-    byId('lead').textContent = LEVELS[level].lead;
+    showLead();
+  }
+
+  // Режим: 'levels' — уровни по порядку, 'survival' — выживание, оно всегда начинается с базы
+  const modes = [...document.querySelectorAll('input[name="mode"]')];
+  const isSurvival = () => modes.find((input) => input.checked).value === 'survival';
+  const savedMode = modes.find((input) => input.value === load('object7.mode'));
+  if (savedMode) savedMode.checked = true;
+  function showLead() {
+    byId('lead').textContent = isSurvival() ? SURVIVAL_LEAD : LEVELS[getLevel()].lead;
+    byId('levels').hidden = isSurvival();
   }
   function unlock(level) {
     save(LEVELS[level].storageKey, 'open');
@@ -76,7 +88,7 @@ export function createUI({ onPlay, onMenu, onLevel }) {
   }
   function showScoreHint() {
     const { value } = difficulties.find((input) => input.checked);
-    byId('score-hint').textContent = `Очки за бой: ×${String(DIFFICULTIES[value].scoreRate).replace('.', ',')}. Если проходить уровни подряд, очки складываются.`;
+    byId('score-hint').textContent = `Очки за бой: ×${String(DIFFICULTIES[value].scoreRate).replace('.', ',')}. ${isSurvival() ? 'У выживания своя таблица рекордов.' : 'Если проходить уровни подряд, очки складываются.'}`;
   }
   for (const input of difficulties) input.addEventListener('change', showScoreHint);
   showScoreHint();
@@ -85,6 +97,15 @@ export function createUI({ onPlay, onMenu, onLevel }) {
   for (const input of levels) {
     input.addEventListener('change', () => {
       selectLevel(getLevel());
+      onLevel();
+    });
+  }
+
+  for (const input of modes) {
+    input.addEventListener('change', () => {
+      save('object7.mode', input.value);
+      showLead();
+      showScoreHint();
       onLevel();
     });
   }
@@ -121,14 +142,20 @@ export function createUI({ onPlay, onMenu, onLevel }) {
       }
     },
     showMessage,
-    getLevel, // 1, 2 или 3
+    isSurvival,
+    getLevel: () => (isSurvival() ? 1 : getLevel()), // 1, 2 или 3
+    // Темнота, за которой меняется арена
+    setVeil(isDark) {
+      byId('veil').classList.toggle('is-dark', isDark);
+    },
     getDifficulty() {
       const { value } = difficulties.find((input) => input.checked);
       save('object7.difficulty', value);
       return value;
     },
+    // waves — сколько всего волн, или null, если они бесконечные
     setStatus({ wave, waves, robots, score }) {
-      byId('wave').textContent = `${wave} из ${waves}`;
+      byId('wave').textContent = waves ? `${wave} из ${waves}` : wave;
       byId('robots-left').textContent = robots;
       byId('score').textContent = score;
     },
@@ -157,11 +184,12 @@ export function createUI({ onPlay, onMenu, onLevel }) {
       restart.classList.toggle('secondary', !next.hidden);
       const seconds = Math.floor(result.time);
 
-      byId('over-title').textContent = isWon ? LEVELS[result.level].won : 'Роботы победили';
+      byId('over-title').textContent = isWon ? LEVELS[result.level].won : result.isSurvival ? 'Выживание окончено' : 'Роботы победили';
       byId('result-score').textContent = result.score;
       this.setPlace(result.score, place);
       byId('result-gained').textContent = result.gained;
-      byId('result-wave').textContent = `${result.wave} из ${result.waves}`;
+      byId('result-gained').parentElement.hidden = result.isSurvival;
+      byId('result-wave').textContent = result.isSurvival ? result.wave : `${result.wave} из ${result.waves}`;
       byId('result-robots').textContent = result.destroyed;
       byId('result-accuracy').textContent = `${result.accuracy}%`;
       byId('result-time').textContent =
@@ -174,9 +202,9 @@ export function createUI({ onPlay, onMenu, onLevel }) {
       if (wasHit) replay(byId('hurt'), 'is-active');
       else byId('hurt').classList.remove('is-active');
     },
-    // Броня есть со второго уровня, на первом её не показываем
-    showArmor(level) {
-      byId('armor-block').hidden = level < 2;
+    // Броня есть со второго уровня и в выживании, на первом уровне её не показываем
+    showArmor(isUsed) {
+      byId('armor-block').hidden = !isUsed;
     },
     setArmor(armor) {
       byId('armor').textContent = armor;

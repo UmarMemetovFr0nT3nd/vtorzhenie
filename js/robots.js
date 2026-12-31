@@ -1869,7 +1869,8 @@ export function createRobots({ scene, arena, player, effects, sound, bombs, onDa
     grab, carry, throwHeld, freezeBolts, releaseBolts, deflectBolts,
     getHeldRoot: () => getHeld()?.root ?? null,
     clearBolts,
-    count: () => robots.length,
+    // Сколько роботов на арене: всех или одного вида
+    count: (type) => (type ? robots.filter((robot) => robot.type === type).length : robots.length),
     setDifficulty(settings) {
       difficulty = settings;
     },

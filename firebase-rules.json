@@ -15,6 +15,20 @@
         "date": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
       }
+    },
+    "survival": {
+      ".read": true,
+      ".indexOn": "score",
+      "$id": {
+        ".write": "newData.exists() && (!data.exists() || (newData.child('name').val() === data.child('name').val() && newData.child('score').val() >= data.child('score').val()))",
+        ".validate": "$id.length <= 40 && newData.hasChildren(['name', 'score', 'wave', 'difficulty', 'date'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+        "score": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "wave": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9999" },
+        "difficulty": { ".validate": "newData.val() === 'easy' || newData.val() === 'normal' || newData.val() === 'hard'" },
+        "date": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
     }
   }
 }

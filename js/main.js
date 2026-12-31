@@ -93,7 +93,7 @@ const pickups = createPickups({
     return isTaken;
   },
 });
-const rules = createRules({ robots, player, weapon, pickups, ui, sound });
+const rules = createRules({ robots, player, weapon, pickups, ui, sound, onTravel: travel });
 
 const quality = createQuality(resize, isWeakCard());
 const reflections = createReflections(renderer, scene);
@@ -121,6 +121,26 @@ let run = null;
 function prepareLevel() {
   arena.load(ui.getLevel());
   player.reset();
+  refreshArena();
+}
+
+// В выживании после босса игрок попадает на другую арену со всем, что собрал
+function travel(level) {
+  arena.load(level);
+  player.place();
+  refreshArena();
+  if (level === 3 && !weapon.has('gravity')) {
+    weapon.give('gravity');
+    showGravity();
+  }
+}
+
+function showGravity() {
+  book.discover('gravity');
+  ui.showNotice('Гравипушка — клавиша 5: держите и отпускайте');
+}
+
+function refreshArena() {
   effects.reset();
   robots.reset();
   bombs.reset();
@@ -133,7 +153,7 @@ function prepareLevel() {
   renderer.compile(scene, camera);
   scene.remove(metalSample);
   sound.setSpace(arena.level);
-  ui.showArmor(arena.level);
+  ui.showArmor(arena.level > 1 || ui.isSurvival());
 }
 
 // Автомат есть всегда, на корабле к нему добавляется гравипушка
@@ -143,8 +163,9 @@ function getStartWeapons() {
 }
 
 function saveRun(onPlace) {
-  const { level, score, wave, difficulty, isWon } = rules.getResult();
-  return records.add({ id: run.id, name: run.name, level, score, wave, difficulty, isWon: isWon && !gameIsLost }, onPlace);
+  const { isSurvival, level, score, wave, difficulty, isWon } = rules.getResult();
+  if (isSurvival) return records.survival.add({ id: run.id, name: run.name, score, wave, difficulty }, onPlace);
+  return records.levels.add({ id: run.id, name: run.name, level, score, wave, difficulty, isWon: isWon && !gameIsLost }, onPlace);
 }
 
 function setState(next) {
@@ -156,11 +177,8 @@ function setState(next) {
     if (run?.scores[arena.level] === undefined || run.scores[arena.level] === 0) {
       run = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, name: records.getName(), scores: { [arena.level]: 0 } };
     }
-    rules.reset(ui.getDifficulty(), arena.level, run.scores[arena.level]);
-    if (weapon.has('gravity')) {
-      book.discover('gravity');
-      ui.showNotice('Гравипушка — клавиша 5: держите и отпускайте');
-    }
+    rules.reset(ui.getDifficulty(), arena.level, run.scores[arena.level], ui.isSurvival());
+    if (weapon.has('gravity')) showGravity();
   }
   // Вышел или поставил паузу: результат уже в таблице, даже если вкладку закроют
   if (next === 'pause' || (next === 'menu' && state === 'pause')) saveRun();

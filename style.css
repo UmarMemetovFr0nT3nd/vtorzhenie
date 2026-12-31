@@ -169,6 +169,7 @@ button:disabled { background: #6d7064; color: var(--ink); cursor: default; }
 /* Имя игрока и таблица рекордов */
 .menu__buttons button { min-width: 0; padding-inline: 28px; }
 p.score-hint { margin: -6px 0 14px; }
+.book .records__tabs { max-width: 420px; margin: 16px 0 0; }
 .records__note { margin: 12px 0 0; color: var(--muted); }
 .menu__pair { display: flex; flex-wrap: wrap; gap: 0 20px; }
 .menu__pair .levels { flex: 1 1 300px; }
@@ -392,6 +393,10 @@ h2 {
 .levels input:checked + span { background: var(--ink); color: var(--dark); font-weight: 600; }
 .levels input:focus-visible + span { outline: 3px solid var(--signal); outline-offset: 2px; }
 
+/* В выживании закрывает экран, пока меняется арена. Надписи остаются поверх */
+.veil { position: fixed; inset: 0; background: #0d0f0d; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.veil.is-dark { opacity: 1; }
+
 /* Волна, счёт и объявления */
 .status, .score, .banner, .notice {
   position: fixed;
@@ -451,3 +456,6 @@ h2 {
 .result { width: min(340px, 100%); }
 .result dt { color: var(--muted); }
 .result dd { color: var(--ink); font-weight: 600; }
+
+/* Видно только программам чтения с экрана */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

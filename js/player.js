@@ -186,24 +186,29 @@ export function createPlayer(camera, arena, { onHealth, onArmor = () => {}, onJe
       jumpTimer = 0;
     },
 
-    reset() {
+    // Ставит игрока у входа на арену, здоровье и снаряжение остаются при нём
+    place() {
       position.copy(arena.spawn);
       velocity.set(0, 0, 0);
       yaw = 0;
       pitch = 0;
       kickPitch = kickYaw = 0;
       height = STAND_HEIGHT;
+      jetTime = 0;
+      grounded = true;
+    },
+
+    reset() {
+      this.place();
       health = MAX_HEALTH;
       armor = 0;
       ownsBoots = false;
       onBoots(false);
       ownsJetpack = false;
-      jetTime = 0;
       jetCharge = 1;
       onJetpack(null);
       onHealth(health, false);
       onArmor(armor);
-      grounded = true;
     },
 
     isGrounded: () => grounded,

@@ -37,6 +37,12 @@
       </dl>
 
       <fieldset class="levels">
+        <legend class="visually-hidden">Режим</legend>
+        <label><input type="radio" name="mode" value="levels" checked><span>Уровни</span></label>
+        <label><input type="radio" name="mode" value="survival"><span>Выживание</span></label>
+      </fieldset>
+
+      <fieldset id="levels" class="levels">
         <legend>Уровень</legend>
         <label><input type="radio" name="level" value="1" checked><span>1. База</span></label>
         <label><input type="radio" name="level" value="2" disabled aria-describedby="level-hint"><span>2. Город</span></label>
@@ -90,6 +96,11 @@
         <h2 id="records-title">Рекорды</h2>
         <button id="close-records" class="secondary" type="button">Назад в меню</button>
       </header>
+      <fieldset class="levels records__tabs">
+        <legend class="visually-hidden">Какую таблицу показать</legend>
+        <label><input type="radio" name="records-mode" value="levels" checked><span>Уровни</span></label>
+        <label><input type="radio" name="records-mode" value="survival"><span>Выживание</span></label>
+      </fieldset>
       <p id="records-note" class="records__note" role="status"></p>
       <p id="records-empty">Пока никто не играл. Введите имя в меню и начните игру.</p>
       <table id="records-table" class="records">
@@ -125,6 +136,7 @@
   </section>
 
   <div id="hud" hidden>
+    <div id="veil" class="veil"></div>
     <div id="hurt" class="hurt"></div>
     <div id="crosshair" class="crosshair"></div>
     <div class="status">
